@@ -54,6 +54,7 @@ export function useNoteSaver(
   const isAutoSavingRef = useRef(false);
   isAutoSavingRef.current = isAutoSaving;
   const autoSaveTimerRef = useRef(null);
+  const saveNoteRef = useRef(null);
 
   // Stash hot-path props in refs so saveNote's identity doesn't change
   // on every keystroke. Reading the latest values via refs at save-time
@@ -130,7 +131,9 @@ export function useNoteSaver(
    */
   const _performSave = useCallback(async (noteData, isForced = false) => {
     console.log('[useNoteSaver] _performSave called', { noteData, isForced });
-     const savedModificationVersion = modificationVersionRef.current;
+    const savedModificationVersion = modificationVersionRef.current;
+    let result = null;
+    let shouldSaveAgain = false;
 
     // Check if we should save
     const { shouldSave, action } = _shouldSave(noteData, isForced);
@@ -165,10 +168,9 @@ export function useNoteSaver(
     } = callbacksRef.current;
     try {
       // Set saving state
+      isAutoSavingRef.current = true;
       setIsAutoSaving(true);
       if (onSaveStart) onSaveStart();
-
-      let result = null;
 
       if (action === 'delete') {
         // Handle empty note deletion - only happens on forced saves now
@@ -205,7 +207,9 @@ export function useNoteSaver(
         lastSaveTimeRef.current = Date.now();
 
         // Reset modification state
-        setIsModified(false);
+        const hasNewerChanges = modificationVersionRef.current !== savedModificationVersion;
+        setIsModified(hasNewerChanges);
+        shouldSaveAgain = result.action === 'update' && hasNewerChanges;
 
         // Call success callback
         if (onSaveSuccess) onSaveSuccess(result.note);
@@ -231,7 +235,13 @@ export function useNoteSaver(
       if (onSaveError) onSaveError(error);
         return { success: false, error: error.message };
     } finally {
+      isAutoSavingRef.current = false;
       setIsAutoSaving(false);
+      if (shouldSaveAgain) {
+        Promise.resolve()
+          .then(() => saveNoteRef.current?.())
+          .catch(error => console.error('[useNoteSaver] Follow-up save failed:', error));
+      }
     }
   }, [_shouldSave]);
 
@@ -260,6 +270,7 @@ export function useNoteSaver(
 
     return await _performSave(noteData, forceSave);
   }, [_performSave, initialNote?.id]);
+  saveNoteRef.current = saveNote;
 
   /**
    * Auto-save trigger function
