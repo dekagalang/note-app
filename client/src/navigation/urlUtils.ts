@@ -277,12 +277,10 @@ export function popNoteFromStack(
 export function clearNotesFromUrl(
   currentParams: URLSearchParams
 ): URLSearchParams {
-  const state = parseUrlToNavigationState(currentParams);
-
-  return buildUrlFromNavigationState({
-    ...state,
-    noteStack: [],
-  });
+  const params = new URLSearchParams(currentParams);
+  params.delete('note');
+  params.delete('scroll');
+  return params;
 }
 
 /**

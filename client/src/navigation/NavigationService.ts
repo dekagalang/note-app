@@ -345,24 +345,14 @@ export class NavigationService {
 
     // Single note - need to determine the best way to close based on context
     const currentParams = this.getCurrentParams();
-    const hasSearchActive = currentState.isSearchActive;
 
-    // If search is active (e.g., in list view), clear the note but preserve search
-    // This handles: /?q=search&note=abc → /?q=search
-    if (hasSearchActive) {
-      console.log('[NavigationService] Closing note with active search, clearing note from URL');
-      const newParams = clearNotesFromUrl(currentParams);
-      // Use replace to avoid adding another history entry
-      this.navigate({ search: newParams.toString() }, { replace: true });
-    } else {
-      // No search active - use browser back to properly remove the note entry from history
-      // This avoids accumulating ghost history entries when opening/closing multiple notes
-      console.log('[NavigationService] Closing single note, going back in history');
-      // We already saved above (saveNoteCallback). Tell the popstate handler to
-      // skip its own save for this programmatic back() — avoids a redundant second save.
-      this.skipPopstateSaveOnce = true;
-      window.history.back();
-    }
+    // Clear the note in place instead of relying on browser history. The current
+    // entry may be a direct deep link, in which case history.back() can leave
+    // the app (or return to the login page shown before authentication).
+    // clearNotesFromUrl preserves search and unrelated query parameters.
+    console.log('[NavigationService] Closing single note, clearing note from URL');
+    const newParams = clearNotesFromUrl(currentParams);
+    this.navigate({ search: newParams.toString() }, { replace: true });
 
     // Reset first note tracking for list view
     // When user closes a note and returns to list view, the next note they open
@@ -402,24 +392,12 @@ export class NavigationService {
 
     // Determine the best way to close based on context
     const currentParams = this.getCurrentParams();
-    const hasSearchActive = currentState.isSearchActive;
 
-    // If search is active (e.g., in list view), clear the note but preserve search
-    // This handles: /?q=search&note=abc → /?q=search
-    if (hasSearchActive) {
-      console.log('[NavigationService] Closing all notes with active search, clearing notes from URL');
-      const newParams = clearNotesFromUrl(currentParams);
-      // Use replace to avoid adding another history entry
-      this.navigate({ search: newParams.toString() }, { replace: true });
-    } else {
-      // No search active - use browser back to properly remove the note entry from history
-      // This avoids accumulating ghost history entries when clicking outside multiple times
-      console.log('[NavigationService] Closing all notes, going back in history');
-      // We already saved above (saveNoteCallback). Tell the popstate handler to
-      // skip its own save for this programmatic back() — avoids a redundant second save.
-      this.skipPopstateSaveOnce = true;
-      window.history.back();
-    }
+    // Match closeNote's single-note behavior: close in place so direct links
+    // cannot navigate out of the app. Preserve search and unrelated parameters.
+    console.log('[NavigationService] Closing all notes, clearing notes from URL');
+    const newParams = clearNotesFromUrl(currentParams);
+    this.navigate({ search: newParams.toString() }, { replace: true });
 
     // Call close callback to update NotesContext
     if (this.closeNoteCallback) {
