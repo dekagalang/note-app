@@ -45,6 +45,7 @@ export class NavigationService {
   private subscribers: Set<StateChangeCallback> = new Set();
   private isFirstNoteInSession = true;
   private previousState?: NavigationState;
+  private navigationIntentId = 0;
 
   // One-shot flag: set immediately before a programmatic `window.history.back()`
   // that we have ALREADY saved for (closeNote / closeAllNotes save the current
@@ -165,6 +166,7 @@ export class NavigationService {
     context: NavigationContext,
     options: NavigationOptions = {}
   ): Promise<void> {
+    const intentId = ++this.navigationIntentId;
     const {
       replaceHistory = false,
       autoSave = true,
@@ -178,6 +180,10 @@ export class NavigationService {
     // Save current note if needed
     if (autoSave && currentState.currentNoteId) {
       await this.saveCurrentNote();
+    }
+
+    if (intentId !== this.navigationIntentId) {
+      return;
     }
 
     // Handle reference navigation separately (uses stack)
@@ -303,6 +309,7 @@ export class NavigationService {
     trigger: CloseTrigger,
     options: NavigationOptions = {}
   ): Promise<void> {
+    const intentId = ++this.navigationIntentId;
     const { autoSave = true } = options;
 
     const currentState = this.getState();
@@ -321,6 +328,10 @@ export class NavigationService {
       } catch (error) {
         console.error('[NavigationService] Failed to save note on close:', error);
       }
+    }
+
+    if (intentId !== this.navigationIntentId) {
+      return;
     }
 
     // If stack has multiple notes, go back in history
@@ -371,6 +382,7 @@ export class NavigationService {
    * Close all notes (used by clicking outside in grid view)
    */
   async closeAllNotes(options: NavigationOptions = {}): Promise<void> {
+    const intentId = ++this.navigationIntentId;
     const { autoSave = true } = options;
 
     const currentState = this.getState();
@@ -388,6 +400,10 @@ export class NavigationService {
       } catch (error) {
         console.error('[NavigationService] Failed to save note on closeAll:', error);
       }
+    }
+
+    if (intentId !== this.navigationIntentId) {
+      return;
     }
 
     // Determine the best way to close based on context

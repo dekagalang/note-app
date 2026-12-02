@@ -257,6 +257,7 @@ export const NotesProvider = ({ children }) => {
   const searchResultsRef = useRef(searchResults);
   const notesRef = useRef(notes);
   const openedNoteRef = useRef(openedNote); // Ref for openedNote as well
+  const noteOpenRequestIdRef = useRef(0);
   const viewRef = useRef(view);
   const searchQueryRef = useRef(searchQuery);
   const pageRef = useRef(page);
@@ -437,6 +438,9 @@ export const NotesProvider = ({ children }) => {
   const closeNoteWithoutUrlUpdate = useCallback((options = {}) => {
     const { skipFlushSync = false } = options;
     console.log('[NotesContext] closeNoteWithoutUrlUpdate - closing note UI only');
+    noteOpenRequestIdRef.current += 1;
+    setNoteDetailLoading(false);
+    manualRefreshInProgressRef.current = false;
 
     const noteId = openedNoteRef.current?.id;
 
@@ -2245,6 +2249,7 @@ export const NotesProvider = ({ children }) => {
   // Updated to accept an optional preloadedNote object
   const openNoteById = useCallback(async (id, preloadedNote = null) => {
     if (!id) return null;
+    const requestId = ++noteOpenRequestIdRef.current;
     console.log("Opening note:", id, "Preloaded:", !!preloadedNote);
 
     // Consider current opened note to prevent re-fetching if already opened
@@ -2252,6 +2257,8 @@ export const NotesProvider = ({ children }) => {
       // If it's the same note and not a preload, ensure it's fully loaded or just return
       if (!openedNoteRef.current.isLoading) {
         console.log(`Note ${id} is already open and loaded. Returning existing.`);
+        setNoteDetailLoading(false);
+        manualRefreshInProgressRef.current = false;
         return openedNoteRef.current;
       }
       console.log(`Note ${id} is already opening. Allowing process to continue.`);
@@ -2280,6 +2287,8 @@ export const NotesProvider = ({ children }) => {
       } else {
         console.log(`[openNoteById] Note ${id} already opened, skipping setOpenedNote to avoid re-render`);
       }
+      setNoteDetailLoading(false);
+      manualRefreshInProgressRef.current = false;
       return noteFromCache;
     }
 
@@ -2321,6 +2330,10 @@ export const NotesProvider = ({ children }) => {
       const fetchedNote = response?.note || response;
 
       if (fetchedNote && fetchedNote.id) {
+        if (requestId !== noteOpenRequestIdRef.current) {
+          console.log(`Ignoring stale note fetch for ${id}`);
+          return fetchedNote;
+        }
         console.log(`API fetch complete for ${id}, updating openedNote with full data.`);
 
         // Store in cache using helper (includes LRU eviction)
@@ -2341,6 +2354,9 @@ export const NotesProvider = ({ children }) => {
       }
     } catch (error) {
       console.error(`Failed to fetch or process note ${id}:`, error);
+      if (requestId !== noteOpenRequestIdRef.current) {
+        return null;
+      }
       // Update state to reflect the error, keep existing shell data if possible
       setOpenedNote(prev => ({
         ...(prev && prev.id === id ? prev : shellNoteForOpen), // Use current prev if it's for this note, else the shell
@@ -2351,11 +2367,15 @@ export const NotesProvider = ({ children }) => {
       // setNoteDetailLoading(false); // This will be handled in finally
       return { ...shellNoteForOpen, isLoading: false, error: `Failed to load note.` }; // Return shell with error
     } finally {
-      setNoteDetailLoading(false); // Ensure note detail loading is always turned off
-      setTimeout(() => {
-        manualRefreshInProgressRef.current = false;
-        console.log(`Released socket block for openNoteById ${id}`);
-      }, 100); // Small delay to allow React to batch state updates
+      if (requestId === noteOpenRequestIdRef.current) {
+        setNoteDetailLoading(false); // Ensure note detail loading is always turned off
+        setTimeout(() => {
+          if (requestId === noteOpenRequestIdRef.current) {
+            manualRefreshInProgressRef.current = false;
+            console.log(`Released socket block for openNoteById ${id}`);
+          }
+        }, 100); // Small delay to allow React to batch state updates
+      }
     }
   }, [setOpenedNote, setNoteDetailLoading, setError, openedNoteRef, touchCacheEntry, addToCache]);
 
